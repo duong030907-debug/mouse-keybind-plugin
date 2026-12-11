@@ -19,6 +19,7 @@ Item {
 
   property bool opened: false
   property bool isEditing: false
+  property bool isCopying: false
   property bool isRehome: false
   property var itemData: null
   property var allBindings: []
@@ -175,6 +176,7 @@ Item {
     root.rehomeBannerText = ""
     root.rehomeLostKey = ""
     root.isRehome = false
+    root.isCopying = false
     root.actionDispatcher = ""
   }
 
@@ -244,6 +246,30 @@ Item {
     })
   }
 
+  // Start a separate binding using the original action without changing its key or id.
+  function copyKeybinding() {
+    if (!root.isEditing || root.isRehome || !root.itemData || root.saving) return
+    var title = root.actionTitle.trim()
+    var originalAction = root.itemData.action || root.itemData.command || root.actionCommand
+    resetCommon()
+    root.isEditing = false
+    root.isCopying = true
+    root.itemData = null
+    root.actionType = "custom"
+    root.actionTitle = title + " (copy)"
+    root.actionCommand = originalAction
+    root.actionCategory = "Custom"
+    root.bindingId = ""
+    root.ownDescription = ""
+    root.oldKey = ""
+    root.actionKey = ""
+    keyRecorder.load("")
+    root.scheduleCheck()
+    Qt.callLater(function() {
+      if (root.opened && root.isCopying) keyRecorder.startRecording()
+    })
+  }
+
   function openRehome(bindingItem, lostKey, winnerDescription) {
     resetCommon()
     var b = bindingItem || null
@@ -287,6 +313,7 @@ Item {
     // A catalog preset with a Lua dispatcher is written as that action (like
     // stock bindings); otherwise the command string is exec'd.
     var action = (root.actionType === "preset" && root.actionDispatcher) ? root.actionDispatcher : ""
+    if (root.isCopying && /^\s*(\{|hl\.|function\b)/.test(root.actionCommand)) action = root.actionCommand
     var cmd = action ? "" : root.actionCommand
     root.opened = false
     root.saved(key, root.actionTitle.trim(), cmd, action, root.oldKey, id)
@@ -429,7 +456,7 @@ Item {
               Text {
                 text: root.isRehome
                   ? ("Pick a new key for " + root.actionTitle)
-                  : (root.isEditing ? "Edit Keybinding" : "Create New Keybinding")
+                  : (root.isEditing ? "Edit Keybinding" : (root.isCopying ? "Copy Keybinding" : "Create New Keybinding"))
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 elide: Text.ElideRight
@@ -444,7 +471,8 @@ Item {
                   ? "This binding needs a home before it works again."
                   : (root.isEditing
                     ? "Update the shortcut combination or action details below."
-                    : "Assign a shortcut to a system action or define a custom terminal command.")
+                    : (root.isCopying ? "Choose another shortcut for this action. The original stays unchanged."
+                      : "Assign a shortcut to a system action or define a custom terminal command."))
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: Util.alpha(root.foreground, 0.6)
@@ -900,6 +928,16 @@ Item {
               horizontalPadding: Style.space(16)
               verticalPadding: Style.space(6)
               onClicked: root.acceptUnbound()
+            }
+
+            Button {
+              visible: root.isEditing && !root.isRehome
+              text: "Copy Keybind"
+              tooltipText: "Create another shortcut for this action without changing the original"
+              enabled: !root.saving
+              horizontalPadding: Style.space(16)
+              verticalPadding: Style.space(6)
+              onClicked: root.copyKeybinding()
             }
 
             Button {
